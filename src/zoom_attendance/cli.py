@@ -7,15 +7,12 @@ from typing import Sequence
 
 import requests
 
-from .attendance import build_attendance
 from .auth import TokenProvider, ZoomError
-from .company_resolver import resolve_company
-from .config import load_company_aliases, load_settings
-from .firebird_catalog import FirebirdCatalogRepository
+from .config import load_settings
 from .logging_config import configure_logging
-from .meetings import LOCAL_ZONE, fetch_attendance, list_meetings, local_timestamp, parse_timestamp
-from .owner_catalog import load_owner_catalog
+from .meetings import LOCAL_ZONE, list_meetings, local_timestamp
 from .report import write_reports
+from .report_service import build_meeting_report
 from .zoom_client import ZoomClient
 
 logger = logging.getLogger(__name__)
@@ -106,23 +103,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             occurrence = select_occurrence(meetings, args.ocorrencia)
             if occurrence is None:
                 return 2
-            summary, participants = fetch_attendance(clients[occurrence.account_alias], occurrence)
-            company = None
-            if args.cadastro or (not settings.owners_dsn and args.condominio is None):
-                catalog = load_owner_catalog(args.cadastro or settings.catalog_path)
-            else:
-                repository = FirebirdCatalogRepository(settings.owners_dsn)
-                company = resolve_company(
-                    occurrence.topic, repository.list_condominiums(),
-                    load_company_aliases(PROJECT_ROOT) if args.condominio is None else None,
-                    code=args.condominio,
-                )
-                meeting_date = parse_timestamp(occurrence.start_time).astimezone(LOCAL_ZONE).date()
-                catalog = repository.load_owners(company.code, meeting_date)
-            report = build_attendance(occurrence, participants, catalog, summary)
-            if company:
-                report.company_code, report.company_name = company.code, company.name
-                report.company_details = company.details
+            report = build_meeting_report(
+                PROJECT_ROOT, settings, clients[occurrence.account_alias], occurrence,
+                catalog_path=args.cadastro, company_code=args.condominio,
+            )
             paths = write_reports(report, args.saida or settings.output_dir)
             logger.info("%s: %d confirmados, %d pendências", occurrence.account_alias, len(report.confirmed), len(report.pending))
             print(f"PDF: {paths.pdf}\nCSV: {paths.csv}")

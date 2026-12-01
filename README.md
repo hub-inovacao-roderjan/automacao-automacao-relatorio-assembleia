@@ -14,6 +14,14 @@ Sem argumentos, o CLI valida a autenticação. A listagem e a exportação consu
 
 No Windows, `py main.py --listar` também usa a `.venv` do projeto se o launcher iniciar o Python global. Instale as dependências na `.venv` com o primeiro comando acima.
 
+## Integração com o PortalHub
+
+Crie a `.venv` na raiz do app com Python 3.11 ou superior e instale as dependências com `.venv/Scripts/python.exe -m pip install -e .`. O PortalHub inicia `run.py` sob demanda em `127.0.0.1:8233`. A interface fica no catálogo de Aplicações do PortalHub.
+
+Copie `.env.example` para `.env` nesta pasta e preencha as chaves Zoom e o DSN, se utilizar o Firebird. A API usa exclusivamente esse arquivo para credenciais, DSN e habilitação. Use valores literais. Habilite `ASSEMBLY_REPORTS_ENABLED=true` na homologação quando a configuração estiver pronta. Consulte [PENDENCIAS.md](PENDENCIAS.md).
+
+O PDF usa os nomes e as unidades revisados na tela. O CSV detalhado mantém uma linha por conexão do Zoom.
+
 ## Acesso ao Zoom
 
 O aplicativo deve ser Server-to-Server OAuth. A configuração padrão usa `ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID` e `ZOOM_CLIENT_SECRET` para consultar os seis anfitriões na mesma conta. Para outra topologia, copie o [exemplo de configuração](config/zoom.example.toml) para `config/zoom.local.toml`.

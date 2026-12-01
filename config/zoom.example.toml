@@ -1,0 +1,10 @@
+# Exemplo de conta comum com seis anfitriões.
+# Copie para config/zoom.local.toml apenas se precisar alterar a configuração.
+[[accounts]]
+alias = "organizacao"
+mode = "direct"
+env_prefix = "ZOOM"
+hosts = [
+  "adm01@roderjan.com.br", "adm02@roderjan.com.br", "adm03@roderjan.com.br",
+  "adm04@roderjan.com.br", "adm05@roderjan.com.br", "adm06@roderjan.com.br",
+]

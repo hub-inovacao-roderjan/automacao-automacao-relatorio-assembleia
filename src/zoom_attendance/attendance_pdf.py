@@ -1,0 +1,139 @@
+import re
+from datetime import datetime
+from pathlib import Path
+from typing import BinaryIO
+from xml.sax.saxutils import escape
+
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfgen.canvas import Canvas
+from reportlab.platypus import BaseDocTemplate, Frame, Image, LongTable, PageTemplate, Paragraph, Spacer, Table, TableStyle
+
+from .attendance import AttendanceReport, presence_entries
+from .meetings import LOCAL_ZONE
+
+ASSETS = Path(__file__).with_name("assets")
+PAGE_SIZE = (596, 842)
+LEFT_MARGIN = 43
+TABLE_WIDTH = 510
+REGULAR = "AttendanceRobotoMono"
+BOLD = "AttendanceRobotoMonoBold"
+
+
+class AttendanceCanvas(Canvas):
+    def __init__(self, *args, issued_at, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.issued_at = issued_at
+        self.page_states = []
+
+    def showPage(self):
+        # Reserva o rodapé até que o total de páginas seja conhecido.
+        self.page_states.append(self.__dict__.copy())
+        self._startPage()
+
+    def save(self):
+        page_count = len(self.page_states)
+        for state in self.page_states:
+            self.__dict__.update(state)
+            self.setFont(REGULAR, 8)
+            self.drawString(LEFT_MARGIN, 9, f"Emitido em {self.issued_at:%d/%m/%Y %H:%M}")
+            self.drawRightString(LEFT_MARGIN + TABLE_WIDTH, 9, f"{self.getPageNumber()} de {page_count}")
+            super().showPage()
+        super().save()
+
+
+def paragraph(value: str, *, bold=False, size=9, alignment=0):
+    clean_text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", value)
+    style = ParagraphStyle(
+        "attendance", fontName=BOLD if bold else REGULAR,
+        fontSize=size * (5 / 6), leading=size + 1.5, alignment=alignment,
+    )
+    return Paragraph(escape(clean_text), style)
+
+
+def build_header(report: AttendanceReport):
+    company_name = report.company_name or "Não informado"
+    company_block = [paragraph(company_name, bold=True, size=10.8, alignment=TA_RIGHT)]
+    company_block.extend(paragraph(detail, alignment=TA_RIGHT) for detail in report.company_details)
+    logo = Image(str(ASSETS / "roderjan-condominios.png"), width=97, height=97 * 299 / 800)
+    branding = Table([[logo, company_block]], colWidths=[110, TABLE_WIDTH - 110], minRowHeights=[44])
+    branding.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (0, 0), 3),
+        ("RIGHTPADDING", (-1, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ("LINEBELOW", (0, 0), (-1, -1), 0.5, colors.black),
+    ]))
+    identification = Table([
+        [paragraph("Condomínio", bold=True, size=9.6, alignment=TA_RIGHT), paragraph(company_name, size=9.6)],
+        [paragraph("Assunto", bold=True, size=9.6, alignment=TA_RIGHT), paragraph(report.meeting.topic, size=9.6)],
+    ], colWidths=[154, TABLE_WIDTH - 154])
+    identification.setStyle(TableStyle([
+        ("BOX", (0, 0), (-1, -1), 0.5, colors.black),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (1, 0), (1, -1), 3),
+        ("TOPPADDING", (0, 0), (-1, 0), 8),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), 1),
+        ("TOPPADDING", (0, 1), (-1, 1), 3),
+        ("BOTTOMPADDING", (0, 1), (-1, 1), 8),
+    ]))
+    return [
+        branding,
+        Spacer(1, 6),
+        paragraph("LISTA DE PRESENÇA", bold=True, size=15.6, alignment=TA_CENTER),
+        Spacer(1, 7),
+        identification,
+        Spacer(1, 5),
+    ]
+
+
+def build_presence_table(entries: list[tuple[str, str]]):
+    rows = [[paragraph(label, bold=True) for label in ("CONDÔMINO", "UNIDADE", "ASSINATURA")]]
+    rows.extend([paragraph(name), paragraph(unit), ""] for name, unit in entries)
+    rows.append([paragraph(f"{len(entries)} registro(s) encontrado(s)", size=8), "", ""])
+    table = LongTable(
+        rows, colWidths=[169, 187, 154], repeatRows=1, hAlign="LEFT",
+        minRowHeights=[16] + [24] * len(entries) + [12],
+    )
+    table.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 3),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#d7d7d7")),
+        ("LINEABOVE", (0, 0), (-1, 0), 0.5, colors.black),
+        ("LINEBELOW", (0, 0), (-1, -2), 0.5, colors.black),
+        ("SPAN", (0, -1), (-1, -1)),
+        ("LEFTPADDING", (0, -1), (-1, -1), 0),
+        ("NOSPLIT", (0, -2), (-1, -1)),
+    ]))
+    return table
+
+
+def write_pdf(
+    report: AttendanceReport,
+    path: Path | BinaryIO,
+    *,
+    reviewed_entries: list[tuple[str, str]] | None = None,
+):
+    for font_name, filename in ((REGULAR, "RobotoMono-Regular.ttf"), (BOLD, "RobotoMono-Bold.ttf")):
+        if font_name not in pdfmetrics.getRegisteredFontNames():
+            pdfmetrics.registerFont(TTFont(font_name, str(ASSETS / filename)))
+
+    target = str(path) if isinstance(path, Path) else path
+    entries = presence_entries(report) if reviewed_entries is None else reviewed_entries
+    document = BaseDocTemplate(target, pagesize=PAGE_SIZE, title="Lista de presença")
+    frame = Frame(LEFT_MARGIN, 24, TABLE_WIDTH, PAGE_SIZE[1] - 24 - 10,
+                  leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
+    document.addPageTemplates(PageTemplate(id="attendance", frames=[frame]))
+    document.build(
+        [*build_header(report), build_presence_table(entries)],
+        canvasmaker=lambda *args, **kwargs: AttendanceCanvas(
+            *args, issued_at=datetime.now(LOCAL_ZONE), **kwargs,
+        ),
+    )

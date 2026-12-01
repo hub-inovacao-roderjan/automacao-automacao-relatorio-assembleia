@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lista de presença de assembleias | PortalHub</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main class="attendance-preview">
+    <header class="page-heading">
+      <p class="eyebrow">PortalHub / Assembleias</p>
+      <h1>Lista de presença</h1>
+      <p>Selecione uma reunião do Zoom e revise quem deve constar no PDF.</p>
+    </header>
+
+    <section class="panel meeting" aria-labelledby="meeting-heading">
+      <div class="panel-heading">
+        <h2 id="meeting-heading">Reunião do Zoom</h2>
+        <small>Dados de demonstração</small>
+      </div>
+      <label for="meeting">Selecione a reunião</label>
+      <select id="meeting" disabled>
+        <option value="">Carregando reuniões…</option>
+      </select>
+      <dl id="meeting-details" hidden>
+        <div><dt>Condomínio</dt><dd id="company"></dd></div>
+        <div><dt>E-mail do responsável</dt><dd id="host"></dd></div>
+        <div><dt>Data e hora de Brasília</dt><dd id="start-time"></dd></div>
+        <div><dt>ID Zoom</dt><dd id="zoom-id"></dd></div>
+      </dl>
+    </section>
+
+    <form class="panel roster" id="roster" aria-labelledby="roster-heading">
+      <div class="panel-heading">
+        <div>
+          <h2 id="roster-heading">Participantes</h2>
+          <p>Edite os nomes e preencha as unidades quando souber.</p>
+        </div>
+        <span id="count" class="count" hidden></span>
+      </div>
+      <div id="empty-state" class="empty-state" role="status">Selecione uma reunião para carregar a lista.</div>
+      <table id="participants" hidden>
+        <thead><tr><th scope="col">Nome para o PDF</th><th scope="col">Unidade</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="feedback" id="feedback" role="status" aria-live="polite"></div>
+      <footer class="actions">
+        <button id="reset" type="button" class="secondary" hidden>Restaurar lista</button>
+        <button id="generate" type="submit" disabled>Gerar PDF</button>
+      </footer>
+    </form>
+  </main>
+</body>
+</html>

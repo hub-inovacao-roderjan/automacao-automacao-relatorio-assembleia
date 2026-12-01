@@ -48,7 +48,8 @@ def load_company_aliases(root: Path) -> dict[str, str]:
 
 
 def load_settings(root: Path, environment: Mapping[str, str] | None = None) -> Settings:
-    values = {**dotenv_values(root / ".env"), **(os.environ if environment is None else environment)}
+    file_values = dotenv_values(root / ".env", interpolate=environment is None)
+    values = {**file_values, **(os.environ if environment is None else environment)}
     path = root / "config" / "zoom.local.toml"
     profiles = (
         tomllib.loads(path.read_text(encoding="utf-8")).get("accounts")

@@ -32,14 +32,16 @@ def unit_key(code: str) -> str:
 
 
 class OwnerCatalog:
-    def __init__(self, owners, aliases=(), emails=(), *, units=()):
+    def __init__(self, owners, aliases=(), emails=(), *, units=(), allow_unverified_labels=False):
+        self.allow_unverified_labels = allow_unverified_labels
         self.by_name = defaultdict(set)
         self.by_first_name = defaultdict(set)
         self.by_email = defaultdict(set)
         self.unit_codes = defaultdict(set)
+        self.owners = set(owners)
         for unit in units:
             self.unit_codes[unit_key(unit)].add(unit)
-        for owner in owners:
+        for owner in self.owners:
             self.unit_codes[unit_key(owner.unit)].add(owner.unit)
             key = normalize_name(owner.official_name)
             self.by_name[key].add(owner)
@@ -50,6 +52,19 @@ class OwnerCatalog:
         for email, owner in emails:
             if key := email.strip().casefold():
                 self.by_email[key].add(owner)
+
+    def suggestions(self, field: str, query: str, limit: int = 10) -> list[str]:
+        normalized_query = normalize_name(query)
+        if len(normalized_query) < 2 or field not in {"name", "unit"}:
+            return []
+
+        values = (
+            (owner.official_name for owner in self.owners)
+            if field == "name"
+            else (unit for units in self.unit_codes.values() for unit in units)
+        )
+        matches = {value for value in values if normalized_query in normalize_name(value)}
+        return sorted(matches, key=str.casefold)[:max(1, min(limit, 20))]
 
     def match(self, name: str, email: str = "", *, unit: str = "") -> tuple[Owner | None, str]:
         key = normalize_name(name)
@@ -81,6 +96,7 @@ class OwnerCatalog:
 
     def unit_hint(self, name: str) -> tuple[str, str, bool]:
         candidates = list(UNIT_LABEL.finditer(name))
+        labeled = bool(candidates)
         if not candidates:
             if normalize_name(name) in self.by_name:
                 return "", name, False
@@ -88,6 +104,8 @@ class OwnerCatalog:
         if not candidates:
             return "", name, False
         codes = {unit for hit in candidates for unit in self.unit_codes.get(unit_key(hit[1]), ())}
+        if labeled and self.allow_unverified_labels:
+            codes.update(hit[1] for hit in candidates if not self.unit_codes.get(unit_key(hit[1])))
         if len(codes) > 1:
             return "", name, True
         if not codes:
@@ -96,7 +114,7 @@ class OwnerCatalog:
         unit = codes.pop()
         cleaned = name
         for hit in reversed(candidates):
-            if unit in self.unit_codes.get(unit_key(hit[1]), ()):
+            if unit in self.unit_codes.get(unit_key(hit[1]), ()) or (labeled and unit == hit[1]):
                 cleaned = cleaned[:hit.start()] + " " + cleaned[hit.end():]
         return unit, " ".join(cleaned.strip(" \t:–—-.,").split()), False
 

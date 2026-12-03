@@ -7,3 +7,6 @@ __pycache__/
 /logs/
 /data/local/
 /config/*.local.toml
+*db
+*sqlite
+/database/almar-db.sqlite-*

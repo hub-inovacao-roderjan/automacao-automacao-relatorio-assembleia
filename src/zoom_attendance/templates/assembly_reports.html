@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relatórios de Assembleias</title>
+<link rel="stylesheet" href="assets/assembly-reports.css">
+</head>
+<body>
+<section class="assembly-reports" data-assembly-reports
+  data-meetings="{{ api_base }}/meetings"
+  data-condominiums="{{ api_base }}/condominiums"
+  data-preview="{{ api_base }}/preview"
+  data-pdf="{{ api_base }}/export/pdf"
+  data-preview-pdf="{{ api_base }}/export/preview_pdf"
+  data-csv="{{ api_base }}/export/csv">
+  <section class="assembly-list" data-list aria-label="Reuniões">
+    <form class="assembly-filters" data-search>
+      <label>Nome da reunião <input name="topic" type="search" maxlength="200"></label>
+      <label>E-mail <select name="email"><option value="">Todos os e-mails</option></select></label>
+      <label>ID da reunião <input name="meeting_id" inputmode="numeric" maxlength="20"></label>
+      <label>Cód. condomínio <input name="company_code" inputmode="numeric" maxlength="3"></label>
+      <label>Data inicial <input name="start" type="date"></label>
+      <label>Data final <input name="end" type="date"></label>
+      <button class="mini-button light" type="reset"><span aria-hidden="true">×</span> Limpar filtros</button>
+    </form>
+    <div class="assembly-meetings">
+      <div class="assembly-table" data-meeting-scroll tabindex="0" role="region" aria-label="Tabela de reuniões">
+        <table class="assembly-meeting-table">
+          <colgroup><col><col><col><col></colgroup>
+          <thead><tr>
+            <th scope="col">Nome da reunião</th><th scope="col">Data/Horário</th>
+            <th scope="col">ID da reunião</th><th scope="col" title="E-mail do anfitrião">E-mail</th>
+          </tr></thead>
+          <tbody data-meetings-body></tbody>
+        </table>
+      </div>
+      <div class="assembly-list-state" data-list-state hidden>
+        <p data-list-message role="status"></p>
+        <button class="mini-button light" type="button" data-list-retry hidden>Tentar novamente</button>
+      </div>
+      <div class="assembly-loading-line" data-page-loading role="status" hidden>Atualizando reuniões…</div>
+    </div>
+    <nav class="assembly-pager" aria-label="Paginação de reuniões">
+      <label>Itens por página
+        <select data-page-size><option>10</option><option selected>20</option><option>50</option><option>100</option></select>
+      </label>
+      <span data-page-info aria-live="polite"></span>
+      <div class="assembly-page-buttons">
+        <button class="mini-button light" type="button" data-previous aria-label="Página anterior" disabled>‹</button>
+        <button class="mini-button light" type="button" data-next aria-label="Próxima página" disabled>›</button>
+      </div>
+    </nav>
+  </section>
+
+  <form class="assembly-review" data-review hidden>
+    <header class="assembly-review-header">
+      <button class="mini-button light" type="button" data-back>‹ Voltar à listagem</button>
+      <h2>Personalizar relatório</h2>
+      <p data-company></p>
+    </header>
+    <fieldset class="assembly-header-fields">
+      <legend>Condomínio no PDF</legend>
+      <div class="assembly-company-search">
+        <label>Nome do condomínio
+          <input name="header_name" maxlength="150" autocomplete="off" role="combobox"
+            aria-expanded="false" aria-autocomplete="list" aria-controls="assembly-company-options">
+        </label>
+        <ul id="assembly-company-options" data-company-options role="listbox" aria-label="Condomínios do Systemar e do Almah" hidden></ul>
+      </div>
+      <label>CEP <input name="header_cep" inputmode="numeric" maxlength="9" autocomplete="off"></label>
+      <div class="assembly-address-field">
+        <label>Endereço <input name="header_address" maxlength="250" placeholder="Rua, número, bairro e cidade/UF"></label>
+        <button class="mini-button light" type="button" data-lookup-address>Buscar endereço</button>
+      </div>
+      <label class="assembly-remember"><input type="checkbox" name="remember_header"> Salvar dados ao baixar o PDF</label>
+      <p data-address-status role="status"></p>
+    </fieldset>
+    <div class="assembly-review-layout">
+      <section class="assembly-settings" aria-labelledby="assembly-participants-title">
+        <h3 id="assembly-participants-title">Participantes</h3>
+        <p class="assembly-participant-source">Confira a presença das pessoas que aparecem apenas no cadastro antes de emitir o PDF.</p>
+        <div class="assembly-participant-toolbar">
+          <input type="search" autocomplete="off" placeholder="Buscar nome ou unidade" aria-label="Buscar participantes por nome ou unidade" data-participant-search>
+          <div class="assembly-participant-tabs" role="tablist" aria-label="Origem dos participantes">
+            {% for source, label in [('catalog', 'Cadastro do condomínio (Systemar)'), ('zoom', 'Presença do Zoom')] %}
+            <button type="button" class="mini-button light" role="tab" id="assembly-tab-{{ source }}"
+                    aria-controls="assembly-panel-{{ source }}" aria-selected="{{ 'true' if loop.first else 'false' }}"
+                    tabindex="{{ 0 if loop.first else -1 }}" data-participant-tab="{{ source }}">
+              <span data-tab-label>{{ label }}</span> <span data-entry-count>(0)</span>
+            </button>
+            {% endfor %}
+          </div>
+        </div>
+        {% for source in ['catalog', 'zoom'] %}
+        <section class="assembly-participant-panel" role="tabpanel" id="assembly-panel-{{ source }}"
+                 aria-labelledby="assembly-tab-{{ source }}" data-participant-panel="{{ source }}"{% if not loop.first %} hidden{% endif %}>
+          <div class="assembly-table assembly-participant-scroll" tabindex="0" role="region"
+               aria-labelledby="assembly-tab-{{ source }}">
+            <table class="assembly-participant-table" aria-labelledby="assembly-tab-{{ source }}">
+              <colgroup>
+                <col class="assembly-col-select"><col><col class="assembly-col-unit">
+                <col class="assembly-col-order"><col class="assembly-col-actions">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col" class="assembly-participant-select" aria-label="Seleção">
+                    <label class="assembly-checkbox" title="Selecionar ou desmarcar as linhas visíveis">
+                      <input type="checkbox" data-select-visible aria-label="Selecionar ou desmarcar as linhas visíveis" disabled>
+                      <span aria-hidden="true"></span>
+                    </label>
+                  </th>
+                  <th scope="col">Nome para o PDF</th>
+                  <th scope="col">Unidade</th>
+                  <th scope="col" class="assembly-participant-reorder">Ordem</th>
+                  <th scope="col" class="assembly-participant-actions">Ações</th>
+                </tr>
+              </thead>
+              <tbody data-entries="{{ source }}"></tbody>
+            </table>
+          </div>
+          <p class="assembly-participant-source" data-empty-entries hidden>{{ 'Nenhum registro do cadastro.' if loop.first else 'Nenhum registro de presença do Zoom.' }}</p>
+          <p class="assembly-participant-source" role="status" data-empty-filter hidden>Nenhum participante encontrado para esta busca.</p>
+          <button class="mini-button light" type="button" data-add-first-entry hidden>+ Adicionar linha</button>
+        </section>
+        {% endfor %}
+        <div class="assembly-participant-footer">
+          <div class="assembly-actions">
+            <button class="mini-button" type="submit" value="pdf">Baixar PDF</button>
+            <button class="mini-button light" type="submit" value="csv" formnovalidate>Baixar CSV detalhado</button>
+          </div>
+          <div class="assembly-actions assembly-participant-selection">
+            <button class="mini-button light" type="button" data-delete-selected disabled>Excluir</button>
+            <button class="mini-button light" type="button" data-clear-selection
+                    title="Limpar a seleção desta aba" disabled>
+              <span data-selected-count role="status">Selecionados (0)</span>
+            </button>
+            <button class="mini-button light" type="button" data-select-all disabled>Selecionar tudo</button>
+          </div>
+        </div>
+        <p data-review-status role="status"></p>
+      </section>
+      <section class="assembly-paper" aria-label="Prévia do relatório">
+        <header><h3>Prévia do PDF</h3><button class="mini-button light" value="previewPdf" type="submit">Atualizar prévia</button></header>
+        <p data-preview-message>Atualize a prévia para conferir o PDF com as edições atuais.</p>
+        <iframe title="Prévia do PDF" data-pdf-frame hidden></iframe>
+      </section>
+    </div>
+  </form>
+
+  <dialog class="assembly-dialog" data-extraction aria-labelledby="assembly-dialog-title">
+    <h2 id="assembly-dialog-title">Lista de presença</h2>
+    <p class="assembly-selected-topic" data-selected-topic></p>
+    <span class="assembly-spinner" data-spinner aria-hidden="true"></span>
+    <p data-extraction-status role="status"></p>
+    <form data-extraction-form hidden>
+      <div class="assembly-actions">
+        <button class="mini-button light" type="button" data-close>Voltar</button>
+        <button class="mini-button" type="submit">Tentar novamente</button>
+      </div>
+    </form>
+  </dialog>
+</section>
+<script defer src="assets/assembly-reports.js"></script>
+</body>
+</html>

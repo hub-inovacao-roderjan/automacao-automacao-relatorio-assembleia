@@ -18,7 +18,7 @@ from uuid import uuid4
 
 import requests
 from dotenv import dotenv_values
-from flask import Flask, g, jsonify, request, send_file
+from flask import Flask, g, jsonify, redirect, render_template, request, send_file, session, url_for
 from werkzeug.exceptions import HTTPException
 
 from .almah_catalog import AlmahCatalogRepository, AlmahCompany
@@ -300,10 +300,17 @@ def report_result(report, company, catalog_status, catalog):
     return report, entries, csv_content, company, catalog_status, catalog
 
 
-def create_app(root: Path, internal_token: str) -> Flask:
+def create_app(root: Path, internal_token: str, *, standalone: bool = False) -> Flask:
     if not internal_token:
         raise InvalidInput("Configure o token interno do PortalHub.")
-    app = Flask(__name__)
+    app = Flask(__name__, static_url_path="/ui/assets")
+    if standalone:
+        app.config.update(
+            SECRET_KEY=internal_token,
+            SESSION_COOKIE_NAME="assembly_local_session",
+            SESSION_COOKIE_SAMESITE="Strict",
+            TRUSTED_HOSTS=["127.0.0.1"],
+        )
     app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
     token_bytes = internal_token.encode()
     index = MeetingIndex(root / "data/local/assembly-meetings.sqlite3")
@@ -340,11 +347,18 @@ def create_app(root: Path, internal_token: str) -> Flask:
 
     @app.before_request
     def require_portal():
-        if request.endpoint != "health" and not hmac.compare_digest(
-            request.headers.get("X-Assembly-Internal-Token", "").encode(), token_bytes
-        ):
-            return jsonify(message="Acesso interno restrito ao PortalHub."), 403
-        return None
+        if request.endpoint == "health":
+            return None
+        if standalone and request.host.split(":")[0] != "127.0.0.1":
+            return jsonify(message="Use o endereço local da aplicação."), 403
+        if standalone and request.endpoint == "local_session":
+            return None
+        if hmac.compare_digest(request.headers.get("X-Assembly-Internal-Token", "").encode(), token_bytes):
+            return None
+        if standalone and session.get("local_access"):
+            if request.method != "POST" or request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return None
+        return jsonify(message="Acesso restrito ao Portal Hub ou a uma sessão local."), 403
 
     @app.after_request
     def prevent_caching(response):
@@ -389,7 +403,7 @@ def create_app(root: Path, internal_token: str) -> Flask:
 
     @app.before_request
     def require_configuration():
-        if request.endpoint in (None, "health"):
+        if request.endpoint in (None, "health", "ui", "static", "local_session"):
             return None
         try:
             g.assembly_config = configuration()
@@ -399,6 +413,23 @@ def create_app(root: Path, internal_token: str) -> Flask:
         if not g.assembly_config:
             return jsonify(message="A consulta ao Zoom está desabilitada no app de Assembleias."), 503
         return None
+
+    @app.get("/ui/")
+    def ui():
+        api_base = "../api" if standalone and session.get("local_access") else ".."
+        return render_template("assembly_reports.html", api_base=api_base)
+
+    if standalone:
+        @app.get("/local-session")
+        def local_session():
+            supplied_token = request.args.get("token", "")
+            if not hmac.compare_digest(supplied_token.encode(), token_bytes):
+                return jsonify(message="Abra a URL exibida no terminal para iniciar a sessão."), 403
+            session.clear()
+            session["local_access"] = True
+            response = redirect(url_for("ui"))
+            response.headers["Referrer-Policy"] = "no-referrer"
+            return response
 
     @app.get("/health")
     def health():

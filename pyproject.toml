@@ -12,7 +12,7 @@ dependencies = ["requests>=2.32,<3", "python-dotenv>=1,<2", "reportlab>=4,<6", "
 test = ["pytest>=8,<10", "pypdf>=5,<8"]
 
 [tool.setuptools.package-data]
-zoom_attendance = ["assets/*.png", "assets/*.ttf", "assets/*.txt"]
+zoom_attendance = ["assets/*.png", "assets/*.ttf", "assets/*.txt", "templates/*.html", "static/*.css", "static/*.js"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

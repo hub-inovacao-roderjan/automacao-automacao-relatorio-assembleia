@@ -14,6 +14,7 @@ from reportlab.platypus import BaseDocTemplate, Frame, Image, LongTable, PageTem
 
 from .attendance import AttendanceReport, presence_entries
 from .meetings import LOCAL_ZONE
+from .owner_catalog import normalize_name
 
 ASSETS = Path(__file__).with_name("assets")
 PAGE_SIZE = (596, 842)
@@ -91,18 +92,36 @@ def build_header(report: AttendanceReport):
     ]
 
 
+def unit_sort_key(entry: tuple[str, str]) -> tuple[int, str | int]:
+    unit = entry[1].strip()
+    if not unit:
+        return 2, ""
+    if re.fullmatch(r"[0-9]+", unit):
+        return 1, int(unit)
+    return 0, normalize_name(unit)
+
+
 def build_presence_table(entries: list[tuple[str, str]]):
-    rows = [[paragraph(label, bold=True) for label in ("CONDÔMINO", "UNIDADE", "ASSINATURA")]]
-    rows.extend([paragraph(name), paragraph(unit), ""] for name, unit in entries)
+    rows = [[
+        paragraph("CONDÔMINO", bold=True),
+        paragraph("UNIDADE", bold=True, alignment=TA_CENTER),
+        paragraph("ASSINATURA", bold=True),
+    ]]
+    rows.extend(
+        [paragraph(name), paragraph(unit, alignment=TA_CENTER), ""]
+        for name, unit in sorted(entries, key=unit_sort_key)
+    )
     rows.append([paragraph(f"{len(entries)} registro(s) encontrado(s)", size=8), "", ""])
     table = LongTable(
-        rows, colWidths=[169, 187, 154], repeatRows=1, hAlign="LEFT",
+        rows, colWidths=[169, 116, 225], repeatRows=1, hAlign="LEFT",
         minRowHeights=[16] + [24] * len(entries) + [12],
     )
     table.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 3),
         ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+        ("LEFTPADDING", (1, 0), (1, -2), 8),
+        ("RIGHTPADDING", (1, 0), (1, -2), 8),
         ("TOPPADDING", (0, 0), (-1, -1), 3),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#d7d7d7")),

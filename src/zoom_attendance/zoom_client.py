@@ -35,6 +35,10 @@ def retry_delay(header: str | None, attempt: int) -> float:
     return 2 ** (attempt - 1)
 
 
+class ZoomRateLimitError(ZoomError):
+    pass
+
+
 class ZoomClient:
     def __init__(self, session: requests.Session, tokens: TokenProvider, target: AccountTarget):
         self.session = session
@@ -76,6 +80,8 @@ class ZoomClient:
                     time.sleep(delay)
                     attempt += 1
                     continue
+            if status == 429:
+                raise ZoomRateLimitError("Limite de consultas ao Zoom atingido.")
             if code == "4711" and operation in REPORT_SCOPES:
                 level = "master" if self.target.target_account_id else "admin"
                 reason = f"Confira o escopo report:read:{REPORT_SCOPES[operation]}:{level} no Zoom Marketplace."

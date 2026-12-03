@@ -1,0 +1,8 @@
+{
+  "id": "assembly_reports",
+  "name": "Relatórios de Assembleias",
+  "template": "modules/assembly_reports.html",
+  "authorized_sectors": ["Admin"],
+  "write_enabled": false,
+  "integration": "managed_http_service"
+}

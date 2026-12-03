@@ -1,4 +1,5 @@
 import logging
+import re
 from contextlib import closing
 from datetime import date
 
@@ -12,7 +13,7 @@ SELECT TRIM(E.EMP_CODIGO), TRIM(E.EMP_RAZSOC), E.EMP_CEGECE,
     E.EMP_LOGRAD, E.EMP_ENDERE, E.EMP_ENDNUM, E.EMP_COMPLE,
     E.EMP_BAIRRO, E.EMP_CIDADE, E.EMP_ESTADO, E.EMP_CODCEP
 FROM MAR_EMP E
-JOIN SGC_EDF D ON D.EMP_CODIGO = E.EMP_CODIGO
+WHERE EXISTS (SELECT 1 FROM SGC_EDF D WHERE D.EMP_CODIGO = E.EMP_CODIGO)
 ORDER BY E.EMP_RAZSOC, E.EMP_CODIGO
 """
 
@@ -42,20 +43,27 @@ def company_from_row(row) -> Company:
         postal_code = f"{postal_code[:5]}-{postal_code[5:]}"
     address = ", ".join(filter(None, (" ".join(filter(None, (street_type, street))), number, complement)))
     locality = " - ".join(filter(None, (district, "/".join(filter(None, (city, state))), postal_code)))
-    return Company(code, name, tuple(filter(None, (registration, address, locality))))
+    report_locality = " - ".join(filter(None, (district, "/".join(filter(None, (city, state))))))
+    report_address = " - ".join(filter(None, (address, report_locality)))
+    cep = postal_code if re.fullmatch(r"[0-9]{5}-[0-9]{3}", postal_code) else ""
+    return Company(code, name, tuple(filter(None, (registration, address, locality))), report_address, cep, city, state)
+
+
+class CatalogUnavailable(ValueError):
+    pass
 
 
 class FirebirdCatalogRepository:
     def __init__(self, dsn: str):
         if not dsn or any(char in dsn for char in "{};\r\n\0"):
-            raise ValueError("Configure um nome de DSN válido em OWNERS_ODBC_DSN.")
+            raise CatalogUnavailable("Configure um nome de DSN válido em OWNERS_ODBC_DSN.")
         self.dsn = dsn
 
     def _query(self, sql: str, *params):
         try:
             import pyodbc
         except ImportError:
-            raise ValueError("Instale a dependência pyodbc para consultar o Firebird.") from None
+            raise CatalogUnavailable("Instale a dependência pyodbc para consultar o Firebird.") from None
 
         try:
             # O gerenciador ODBC do Windows consulta o nome do DSN sem chaves.
@@ -67,7 +75,7 @@ class FirebirdCatalogRepository:
             state = str(error.args[0]) if error.args else ""
             if len(state) == 5 and state.isascii() and state.isalnum():
                 logger.debug("Falha ODBC, SQLSTATE %s", state)
-            raise ValueError("Falha ao consultar o Firebird. Confira o DSN, o driver e as permissões.") from None
+            raise CatalogUnavailable("Falha ao consultar o Firebird. Confira o DSN, o driver e as permissões.") from None
 
     def list_condominiums(self) -> list[Company]:
         return [company_from_row(row) for row in self._query(COMPANIES_SQL) if row[0] and row[1]]

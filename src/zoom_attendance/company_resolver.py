@@ -10,6 +10,10 @@ class Company:
     code: str
     name: str
     details: tuple[str, ...] = ()
+    address: str = ""
+    cep: str = ""
+    city: str = ""
+    state: str = ""
 
 
 def company_key(name: str) -> str:

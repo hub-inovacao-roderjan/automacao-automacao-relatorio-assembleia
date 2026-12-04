@@ -9,6 +9,10 @@ from .owner_catalog import load_owner_catalog
 from .zoom_client import ZoomClient
 
 
+class CompanyRequired(ValueError):
+    pass
+
+
 def build_meeting_report(
     root: Path,
     settings: Settings,
@@ -18,21 +22,21 @@ def build_meeting_report(
     catalog_path: Path | None = None,
     company_code: str | None = None,
 ) -> AttendanceReport:
-    summary, participants = fetch_attendance(client, occurrence)
     company = None
     if catalog_path or (not settings.owners_dsn and company_code is None):
         catalog = load_owner_catalog(catalog_path or settings.catalog_path)
     else:
         repository = FirebirdCatalogRepository(settings.owners_dsn)
-        company = resolve_company(
-            occurrence.topic,
-            repository.list_condominiums(),
-            load_company_aliases(root) if company_code is None else None,
-            code=company_code,
-        )
+        companies = repository.list_condominiums()
+        aliases = load_company_aliases(root) if company_code is None else None
+        try:
+            company = resolve_company(occurrence.topic, companies, aliases, code=company_code)
+        except ValueError as error:
+            raise CompanyRequired(str(error)) from error
         meeting_date = parse_timestamp(occurrence.start_time).astimezone(LOCAL_ZONE).date()
         catalog = repository.load_owners(company.code, meeting_date)
 
+    summary, participants = fetch_attendance(client, occurrence)
     report = build_attendance(occurrence, participants, catalog, summary)
     if company:
         report.company_code = company.code

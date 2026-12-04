@@ -34,11 +34,13 @@ class Settings:
     owners_dsn: str = ""
 
 
-def load_company_aliases(root: Path) -> dict[str, str]:
+def load_company_config(root: Path) -> dict:
     path = root / "config" / "condominios.local.toml"
-    if not path.is_file():
-        return {}
-    aliases = tomllib.loads(path.read_text(encoding="utf-8")).get("aliases", {})
+    return tomllib.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def load_company_aliases(root: Path) -> dict[str, str]:
+    aliases = load_company_config(root).get("aliases", {})
     if not isinstance(aliases, dict) or not all(
         name.strip() and isinstance(code, str) and re.fullmatch(r"[0-9]{1,3}", code)
         for name, code in aliases.items()

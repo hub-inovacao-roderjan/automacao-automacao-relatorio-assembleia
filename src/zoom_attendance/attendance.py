@@ -32,8 +32,9 @@ class AttendanceReport:
 
 def presence_identity(raw: dict, index: int) -> tuple[str, str | int]:
     for key in ("participant_user_id", "registrant_id"):
-        if isinstance(raw.get(key), str) and raw[key].strip():
-            return key, raw[key]
+        value = raw.get(key)
+        if isinstance(value, str) and value.strip():
+            return key, value.strip()
     return "row", index
 
 
@@ -44,7 +45,7 @@ def presence_name_priority(row: AttendanceRow) -> tuple[bool, bool, bool]:
     return bool(row.reported_unit and row.display_name), personal_name, bool(row.reported_unit or name)
 
 
-def presence_entries(report: AttendanceReport) -> list[tuple[str, str]]:
+def split_presence_entries(report: AttendanceReport) -> tuple[set[Owner], list[tuple[str, str]]]:
     groups = defaultdict(list)
     for index, row in enumerate(report.rows):
         if row.raw.get("status") == "in_meeting":
@@ -67,7 +68,6 @@ def presence_entries(report: AttendanceReport) -> list[tuple[str, str]]:
         else:
             entries.append(entry)
 
-    entries.extend((owner.official_name, owner.unit) for owner in owners)
     for candidates in unmatched.values():
         identified = [entry for has_id, entry in candidates if has_id]
         entries.extend(identified)
@@ -76,7 +76,31 @@ def presence_entries(report: AttendanceReport) -> list[tuple[str, str]]:
             anonymous = next((entry for has_id, entry in candidates if not has_id), None)
             if anonymous is not None:
                 entries.append(anonymous)
-    return sorted(entries, key=lambda entry: (not entry[1], entry[1], entry[0].casefold()))
+    return owners, entries
+
+
+def entry_sort_key(entry: tuple[str, ...]):
+    name, unit = entry[:2]
+    return not unit, unit, name.casefold(), name
+
+
+def presence_entries(report: AttendanceReport) -> list[tuple[str, str]]:
+    owners, entries = split_presence_entries(report)
+    entries.extend((owner.official_name, owner.unit) for owner in owners)
+    return sorted(entries, key=entry_sort_key)
+
+
+def review_entries(report: AttendanceReport, catalog: OwnerCatalog) -> list[dict[str, str]]:
+    owners_with_presence, unmatched = split_presence_entries(report)
+    rows = [
+        (owner.official_name, owner.unit, "both" if owner in owners_with_presence else "catalog")
+        for owner in catalog.owners | owners_with_presence
+    ]
+    rows.extend((name, unit, "zoom") for name, unit in unmatched)
+    return [
+        {"name": name, "unit": unit, "source": source}
+        for name, unit, source in sorted(rows, key=entry_sort_key)
+    ]
 
 
 def union_seconds(intervals) -> int:
